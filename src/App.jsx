@@ -1,34 +1,97 @@
-import { useState, useEffect } from 'react';
+/* eslint-disable no-unused-vars */
+import { useState, useEffect, createContext, useContext } from 'react';
 import { 
   Search, Image as ImageIcon, History, Home, Plus, Newspaper, 
-  ArrowLeft, Camera, Globe, Smartphone, ChevronLeft, Settings, 
+  ArrowLeft, Camera, Globe, ChevronLeft, Settings, 
   LogOut, Leaf, Droplets, Sun, CheckCircle2, X, Share2
 } from 'lucide-react';
 import { auth, functions, db, storage } from './firebase';
 import { httpsCallable } from 'firebase/functions';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { collection, getDocs, getDoc, addDoc, serverTimestamp, query, orderBy, limit, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, getDocs, getDoc, addDoc, serverTimestamp, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   onAuthStateChanged, 
   signOut,
   GoogleAuthProvider,
-  signInWithPopup
+  signInWithPopup,
+  updateProfile
 } from 'firebase/auth';
 
-export default function App() {
-  const [currentScreen, setCurrentScreen] = useState('login');
-  const [selectedPlant, setSelectedPlant] = useState(null);
-  const [isIdentifying, setIsIdentifying] = useState(false);
-  const [identifiedResult, setIdentifiedResult] = useState(null);
-  const [previewImage, setPreviewImage] = useState(null);
-  const [imageFile, setImageFile] = useState(null); // Arquivo real para upload
-  const [editingPlant, setEditingPlant] = useState(null);
-  const [editingNews, setEditingNews] = useState(null);
-  const [selectedNews, setSelectedNews] = useState(null);
+import { AppContext } from './AppContext';
 
-  const compressImage = (file) => {
+const defaultPlants = [
+    { 
+      name: "Umbuzeiro", 
+      scientific: "Spondias tuberosa", 
+      img: "https://images.unsplash.com/photo-1622396481328-9b1b78cdd9fd?w=300&h=300&fit=crop",
+      description: "A 'árvore sagrada do Sertão'. Armazena água nas raízes para resistir à seca.",
+      water: "Baixa",
+      sun: "Pleno",
+    },
+    { 
+      name: "Xique-xique", 
+      scientific: "Pilosocereus gounellei", 
+      img: "https://images.unsplash.com/photo-1518534159516-724bc2f81156?w=300&h=200&fit=crop",
+      description: "Cacto arbustivo muito comum, vital como forragem na seca extrema.",
+      water: "Muito Baixa",
+      sun: "Pleno",
+    },
+    { 
+      name: "Mandacaru", 
+      scientific: "Cereus jamacaru", 
+      img: "https://images.unsplash.com/photo-1550410787-1644782bb166?w=300&h=200&fit=crop",
+      description: "Símbolo de resistência. Flores brancas abrem à noite.",
+      water: "Muito Baixa",
+      sun: "Pleno",
+    },
+    { 
+      name: "Angico", 
+      scientific: "Anadenanthera colubrina", 
+      img: "https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?w=300&h=200&fit=crop",
+      description: "Madeira nobre e casca rica em taninos, usada na medicina.",
+      water: "Média",
+      sun: "Pleno",
+    }
+  ];
+
+const defaultNews = [
+    { 
+      title: "Previsão aponta para chuvas acima da média no Sertão", 
+      img: "https://images.unsplash.com/photo-1541426062085-8025ee743ee0?w=300&h=200&fit=crop",
+      time: "Há 2 horas",
+      tag: "Clima",
+      content: [
+        { type: "paragraph", content: "Especialistas do instituto de meteorologia informaram hoje que as precipitações no semiárido devem superar a média histórica neste trimestre." },
+        { type: "heading", content: "Impacto Positivo" },
+        { type: "paragraph", content: "A expectativa é que as chuvas ajudem a recuperar os principais reservatórios e impulsionem a agricultura familiar na região, trazendo alívio para milhares de produtores." }
+      ]
+    },
+    { 
+      title: "Novas espécies medicinais catalogadas este mês", 
+      img: "https://images.unsplash.com/photo-1550989460-0adf9ea622e2?w=300&h=200&fit=crop",
+      time: "Ontem",
+      tag: "Ciência",
+      content: [
+        { type: "heading", content: "Descoberta Botânica" },
+        { type: "paragraph", content: "Botânicos da Universidade Federal identificaram três novas espécies de plantas herbáceas com alto potencial farmacológico escondidas no coração da Caatinga." },
+        { type: "image", url: "https://images.unsplash.com/photo-1518534159516-724bc2f81156?w=600&h=400&fit=crop" },
+        { type: "paragraph", content: "Testes iniciais revelaram compostos anti-inflamatórios inéditos que poderão ser utilizados em novos medicamentos num futuro próximo." }
+      ]
+    },
+    { 
+      title: "Projeto de reflorestamento planta 10 mil mudas", 
+      img: "https://images.unsplash.com/photo-1473445763615-5ac840ebda2d?w=300&h=200&fit=crop",
+      time: "2 dias atrás",
+      tag: "Meio Ambiente",
+      content: [
+        { type: "paragraph", content: "Uma força-tarefa composta por ONGs locais e voluntários bateu um novo recorde. Em um esforço contínuo para restaurar áreas degradadas, mais de 10 mil mudas de umbuzeiro e aroeira foram plantadas no fim de semana." }
+      ]
+    }
+  ];
+
+const compressImage = (file) => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.readAsDataURL(file);
@@ -65,75 +128,75 @@ export default function App() {
     });
   };
 
-  const defaultPlants = [
-    { 
-      name: "Umbuzeiro", 
-      scientific: "Spondias tuberosa", 
-      img: "https://images.unsplash.com/photo-1622396481328-9b1b78cdd9fd?w=300&h=300&fit=crop",
-      description: "A 'árvore sagrada do Sertão'. Armazena água nas raízes para resistir à seca.",
-      water: "Baixa",
-      sun: "Pleno",
-    },
-    { 
-      name: "Xique-xique", 
-      scientific: "Pilosocereus gounellei", 
-      img: "https://images.unsplash.com/photo-1518534159516-724bc2f81156?w=300&h=200&fit=crop",
-      description: "Cacto arbustivo muito comum, vital como forragem na seca extrema.",
-      water: "Muito Baixa",
-      sun: "Pleno",
-    },
-    { 
-      name: "Mandacaru", 
-      scientific: "Cereus jamacaru", 
-      img: "https://images.unsplash.com/photo-1550410787-1644782bb166?w=300&h=200&fit=crop",
-      description: "Símbolo de resistência. Flores brancas abrem à noite.",
-      water: "Muito Baixa",
-      sun: "Pleno",
-    },
-    { 
-      name: "Angico", 
-      scientific: "Anadenanthera colubrina", 
-      img: "https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?w=300&h=200&fit=crop",
-      description: "Madeira nobre e casca rica em taninos, usada na medicina.",
-      water: "Média",
-      sun: "Pleno",
+const getTimeAgo = (timestamp, fallbackString) => {
+    if (!timestamp) return fallbackString || "Agora mesmo";
+    
+    let date;
+    if (typeof timestamp.toDate === 'function') {
+      date = timestamp.toDate();
+    } else if (timestamp instanceof Date) {
+      date = timestamp;
+    } else if (timestamp.seconds) {
+      date = new Date(timestamp.seconds * 1000);
+    } else {
+      return fallbackString || "Agora mesmo";
     }
-  ];
+    
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHours / 24);
 
-  const defaultNews = [
-    { 
-      title: "Previsão aponta para chuvas acima da média no Sertão", 
-      img: "https://images.unsplash.com/photo-1541426062085-8025ee743ee0?w=300&h=200&fit=crop",
-      time: "Há 2 horas",
-      tag: "Clima",
-      content: [
-        { type: "paragraph", content: "Especialistas do instituto de meteorologia informaram hoje que as precipitações no semiárido devem superar a média histórica neste trimestre." },
-        { type: "heading", content: "Impacto Positivo" },
-        { type: "paragraph", content: "A expectativa é que as chuvas ajudem a recuperar os principais reservatórios e impulsionem a agricultura familiar na região, trazendo alívio para milhares de produtores." }
-      ]
-    },
-    { 
-      title: "Novas espécies medicinais catalogadas este mês", 
-      img: "https://images.unsplash.com/photo-1550989460-0adf9ea622e2?w=300&h=200&fit=crop",
-      time: "Ontem",
-      tag: "Ciência",
-      content: [
-        { type: "heading", content: "Descoberta Botânica" },
-        { type: "paragraph", content: "Botânicos da Universidade Federal identificaram três novas espécies de plantas herbáceas com alto potencial farmacológico escondidas no coração da Caatinga." },
-        { type: "image", url: "https://images.unsplash.com/photo-1518534159516-724bc2f81156?w=600&h=400&fit=crop" },
-        { type: "paragraph", content: "Testes iniciais revelaram compostos anti-inflamatórios inéditos que poderão ser utilizados em novos medicamentos num futuro próximo." }
-      ]
-    },
-    { 
-      title: "Projeto de reflorestamento planta 10 mil mudas", 
-      img: "https://images.unsplash.com/photo-1473445763615-5ac840ebda2d?w=300&h=200&fit=crop",
-      time: "2 dias atrás",
-      tag: "Meio Ambiente",
-      content: [
-        { type: "paragraph", content: "Uma força-tarefa composta por ONGs locais e voluntários bateu um novo recorde. Em um esforço contínuo para restaurar áreas degradadas, mais de 10 mil mudas de umbuzeiro e aroeira foram plantadas no fim de semana." }
-      ]
+    if (diffMins < 1) return "Agora mesmo";
+    if (diffMins < 60) return `Há ${diffMins} min`;
+    if (diffHours < 24) return `Há ${diffHours} h`;
+    if (diffDays === 1) return "Ontem";
+    if (diffDays < 7) return `Há ${diffDays} dias`;
+    
+    return date.toLocaleDateString('pt-BR');
+  };
+
+export default function App() {
+  const [currentScreen, setCurrentScreen] = useState('login');
+  const [selectedPlant, setSelectedPlant] = useState(null);
+  const [isIdentifying, setIsIdentifying] = useState(false);
+  const [identifiedResult, setIdentifiedResult] = useState(null);
+  const [previewImage, setPreviewImage] = useState(null);
+  const [imageFile, setImageFile] = useState(null); // Arquivo real para upload
+  const [editingPlant, setEditingPlant] = useState(null);
+  const [editingNews, setEditingNews] = useState(null);
+  const [selectedNews, setSelectedNews] = useState(null);
+  
+  const [darkMode, setDarkMode] = useState(() => {
+    return localStorage.getItem('theme') === 'dark';
+  });
+
+  const [toast, setToast] = useState({ visible: false, message: '', type: 'info' });
+  const [dialog, setDialog] = useState({ visible: false, title: '', message: '', onConfirm: null });
+
+  const showToast = (message, type = 'info') => {
+    setToast({ visible: true, message, type });
+    setTimeout(() => setToast(prev => ({ ...prev, visible: false })), 3000);
+  };
+
+  const showConfirm = (title, message, onConfirm) => {
+    setDialog({ visible: true, title, message, onConfirm });
+  };
+
+  useEffect(() => {
+    if (darkMode) {
+      localStorage.setItem('theme', 'dark');
+    } else {
+      localStorage.setItem('theme', 'light');
     }
-  ];
+  }, [darkMode]);
+
+  
+
+  
+
+  
 
   const [plantsList, setPlantsList] = useState(defaultPlants);
   const [newsList, setNewsList] = useState(defaultNews);
@@ -210,42 +273,181 @@ export default function App() {
 
   // Animações suaves
   const scaleHover = "active:scale-95 transition-transform duration-300";
-  const glassEffect = "bg-white/70 backdrop-blur-xl border border-white/40 shadow-sm";
 
-  const BottomNav = () => (
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+  const contextValue = {
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+  };
+
+  return (
+    <AppContext.Provider value={contextValue}>
+      <div className={darkMode ? 'dark' : ''}>
+
+      <div className="bg-gray-200/50 dark:bg-gray-950 min-h-screen flex items-center justify-center font-sans">
+        <div className="w-full h-[100dvh] md:max-w-[400px] md:h-[850px] bg-white dark:bg-emerald-950 relative md:rounded-[3rem] md:border-[12px] md:border-gray-900 overflow-hidden md:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] flex flex-col">
+        <div className="hidden md:block absolute top-0 left-1/2 -translate-x-1/2 w-32 h-7 bg-gray-900 rounded-b-3xl z-[60]"></div>
+        
+        <div className="flex-1 overflow-hidden relative">
+          {currentScreen === 'login' && <LoginScreen />}
+          {currentScreen === 'home' && <HomeScreen />}
+          {currentScreen === 'search' && <SearchScreen />}
+          {currentScreen === 'camera' && <CameraScreen />}
+          {currentScreen === 'news' && <NewsScreen />}
+          {currentScreen === 'profile' && <ProfileScreen />}
+          {currentScreen === 'settings' && <SettingsScreen />}
+          {currentScreen === 'addNews' && <AddNewsScreen />}
+          {currentScreen === 'newsDetails' && <NewsDetailsScreen />}
+          {currentScreen === 'plantDetails' && <PlantDetailsScreen />}
+          {currentScreen === 'identificationResult' && <IdentificationResultScreen />}
+          
+          {/* TOAST OVERLAY */}
+          <div className={`absolute top-10 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 ${toast.visible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4 pointer-events-none'}`}>
+            <div className={`px-4 py-2.5 rounded-full shadow-lg font-bold text-sm flex items-center gap-2 ${
+              toast.type === 'error' ? 'bg-red-500 text-white' : 
+              toast.type === 'success' ? 'bg-lime-400 text-emerald-950' : 
+              'bg-emerald-800 text-white'
+            }`}>
+              {toast.type === 'error' ? <X size={16} /> : <CheckCircle2 size={16} />}
+              {toast.message}
+            </div>
+          </div>
+
+          {/* CONFIRM DIALOG OVERLAY */}
+          {dialog.visible && (
+            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-6 animate-in fade-in duration-200">
+              <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-gray-100 dark:border-gray-700 animate-in zoom-in-95 duration-200">
+                <h3 className="text-xl font-black text-emerald-900 dark:text-emerald-400 mb-2">{dialog.title}</h3>
+                <p className="text-gray-600 dark:text-gray-300 font-medium mb-8">{dialog.message}</p>
+                <div className="flex gap-3">
+                  <button 
+                    onClick={() => setDialog({ ...dialog, visible: false })}
+                    className="flex-1 py-3 rounded-2xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-white font-bold text-sm hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    onClick={() => {
+                      setDialog({ ...dialog, visible: false });
+                      if (dialog.onConfirm) dialog.onConfirm();
+                    }}
+                    className="flex-1 py-3 rounded-2xl bg-red-500 text-white font-bold text-sm hover:bg-red-600 shadow-[0_4px_15px_rgba(239,68,68,0.3)] transition-all"
+                  >
+                    Excluir
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {currentScreen === 'addPlant' && <AddPlantScreen />}
+    </div>
+    </div>
+    </AppContext.Provider>
+  );
+}
+
+const BottomNav = () => {
+
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
+return (
     <div className="absolute bottom-0 w-full z-50">
       {/* Gradiente sutil atrás da nav */}
       <div className="absolute bottom-0 w-full h-32 bg-gradient-to-t from-black/10 to-transparent pointer-events-none"></div>
       
-      <div className="bg-white/85 backdrop-blur-2xl border-t border-white/60 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] rounded-t-[2.5rem] flex justify-between items-center px-8 py-5 pb-8 relative">
+      <div className="bg-white/85 dark:bg-emerald-950/85 backdrop-blur-2xl border-t border-white/60 dark:border-white/10 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] dark:shadow-[0_-10px_40px_rgba(0,0,0,0.5)] rounded-t-[2.5rem] flex justify-between items-center px-8 py-5 pb-8 relative">
         <button onClick={() => setCurrentScreen('home')} className={`flex flex-col items-center gap-1 ${scaleHover}`}>
-          <Home size={28} className={currentScreen === 'home' ? 'text-emerald-700' : 'text-gray-400'} strokeWidth={currentScreen === 'home' ? 2.5 : 2} />
+          <Home size={28} className={currentScreen === 'home' ? 'text-emerald-700 dark:text-lime-400' : 'text-gray-400 dark:text-gray-500'} strokeWidth={currentScreen === 'home' ? 2.5 : 2} />
         </button>
-        <button className={`flex flex-col items-center gap-1 ${scaleHover}`}>
-          <Search size={28} className="text-gray-400" />
+        <button onClick={() => setCurrentScreen('search')} className={`flex flex-col items-center gap-1 ${scaleHover}`}>
+          <Search size={28} className={currentScreen === 'search' ? 'text-emerald-700 dark:text-lime-400' : 'text-gray-400 dark:text-gray-500'} strokeWidth={currentScreen === 'search' ? 2.5 : 2} />
         </button>
         
         <button 
           onClick={() => setCurrentScreen('camera')}
-          className={`bg-emerald-600 text-white p-4 rounded-full shadow-[0_8px_20px_rgba(5,150,105,0.4)] -mt-12 ${scaleHover} border-[6px] border-white/90`}
+          className={`bg-emerald-600 dark:bg-lime-500 text-white dark:text-emerald-950 p-4 rounded-full shadow-[0_8px_20px_rgba(5,150,105,0.4)] dark:shadow-[0_8px_20px_rgba(163,230,53,0.3)] -mt-12 ${scaleHover} border-[6px] border-white/90 dark:border-emerald-950`}
         >
           <Plus size={32} strokeWidth={2.5} />
         </button>
 
         <button onClick={() => setCurrentScreen('news')} className={`flex flex-col items-center gap-1 ${scaleHover}`}>
-          <Newspaper size={28} className={currentScreen === 'news' ? 'text-emerald-700' : 'text-gray-400'} strokeWidth={currentScreen === 'news' ? 2.5 : 2} />
+          <Newspaper size={28} className={currentScreen === 'news' ? 'text-emerald-700 dark:text-lime-400' : 'text-gray-400 dark:text-gray-500'} strokeWidth={currentScreen === 'news' ? 2.5 : 2} />
         </button>
         <button 
           onClick={() => setCurrentScreen('profile')} 
-          className={`overflow-hidden h-10 w-10 rounded-full ${scaleHover} ${currentScreen === 'profile' ? 'ring-4 ring-emerald-600/30' : 'border-2 border-gray-200'}`}
+          className={`overflow-hidden h-10 w-10 rounded-full ${scaleHover} flex items-center justify-center bg-emerald-100 ${currentScreen === 'profile' ? 'ring-4 ring-emerald-600/30 dark:ring-lime-400/30' : 'border-2 border-gray-200 dark:border-gray-700'}`}
         >
-          <img src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop" alt="User" className="w-full h-full object-cover" />
+          {user?.photoURL ? (
+            <img src={user.photoURL} alt="User" className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-lg">🌵</span>
+          )}
         </button>
       </div>
     </div>
-  );
+  )};
 
-  const LoginScreen = () => {
+const LoginScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [authError, setAuthError] = useState('');
@@ -269,13 +471,11 @@ export default function App() {
         setCurrentScreen('home');
       } catch (error) {
         console.error(error);
-        let mensagemErro = "Erro na autenticação.";
-        if (error.code === 'auth/email-already-in-use') mensagemErro = "Este e-mail já está em uso.";
-        else if (error.code === 'auth/weak-password') mensagemErro = "A senha deve ter pelo menos 6 caracteres.";
-        else if (error.code === 'auth/invalid-email') mensagemErro = "E-mail inválido.";
-        else if (error.code === 'auth/operation-not-allowed') mensagemErro = "Login por e-mail e senha está desativado no Console do Firebase!";
-        else mensagemErro = error.message;
-        setAuthError(mensagemErro);
+        if (error.code === 'auth/email-already-in-use') setAuthError("Este e-mail já está em uso.");
+        else if (error.code === 'auth/weak-password') setAuthError("A senha deve ter pelo menos 6 caracteres.");
+        else if (error.code === 'auth/invalid-email') setAuthError("E-mail inválido.");
+        else if (error.code === 'auth/operation-not-allowed') setAuthError("Login por e-mail e senha está desativado no Console do Firebase!");
+        else setAuthError(error.message);
       } finally {
         setIsLoadingAuth(false);
       }
@@ -371,7 +571,20 @@ export default function App() {
     );
   };
 
-  const HomeScreen = () => {
+const HomeScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
     const [searchTerm, setSearchTerm] = useState('');
     const filteredPlants = plantsList.filter(plant => 
       plant.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -379,9 +592,9 @@ export default function App() {
     );
 
     return (
-    <div className="h-full w-full bg-[#f4f6f5] flex flex-col relative overflow-hidden">
+    <div className="h-full w-full bg-[#f4f6f5] dark:bg-gray-900 flex flex-col relative overflow-hidden transition-colors duration-300">
       {/* Header Fixo */}
-      <div className="px-6 pt-12 pb-4 bg-emerald-700/95 backdrop-blur-xl z-40 sticky top-0 shadow-sm border-b border-white/10">
+      <div className="px-6 pt-12 pb-4 bg-emerald-700/95 dark:bg-emerald-950/95 backdrop-blur-xl z-40 sticky top-0 shadow-sm border-b border-white/10 dark:border-emerald-800/30 transition-colors duration-300">
         <div className="flex justify-between items-center mb-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-md">
@@ -392,8 +605,12 @@ export default function App() {
               <h1 className="text-white text-xl font-black truncate max-w-[150px]">{user?.displayName || user?.email?.split('@')[0] || 'Aventureiro(a)'}</h1>
             </div>
           </div>
-          <button onClick={() => setCurrentScreen('profile')} className={`h-12 w-12 rounded-full overflow-hidden border-2 border-lime-400 shadow-md ${scaleHover}`}>
-            <img src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop" alt="User" className="w-full h-full object-cover" />
+          <button onClick={() => setCurrentScreen('profile')} className={`h-12 w-12 rounded-full overflow-hidden border-2 border-lime-400 shadow-md flex items-center justify-center bg-emerald-100 ${scaleHover}`}>
+            {user?.photoURL ? (
+              <img src={user.photoURL} alt="User" className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-xl">🌵</span>
+            )}
           </button>
         </div>
 
@@ -415,7 +632,7 @@ export default function App() {
       {/* Conteúdo com scroll */}
       <div className="flex-1 overflow-y-auto pb-32 px-6 pt-6">
         <div className="flex justify-between items-center mb-6">
-          <h2 className="text-gray-800 font-black text-2xl tracking-tight">Catálogo</h2>
+          <h2 className="text-gray-800 dark:text-emerald-50 font-black text-2xl tracking-tight">Catálogo</h2>
           <div className="flex gap-2">
             {isAdmin && (
               <button 
@@ -428,7 +645,7 @@ export default function App() {
                 <Plus size={16} /> Nova
               </button>
             )}
-            <button className={`bg-emerald-100 text-emerald-800 rounded-full px-4 py-2 flex items-center gap-2 text-sm font-bold ${scaleHover} hidden md:flex`}>
+            <button className={`bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 rounded-full px-4 py-2 flex items-center gap-2 text-sm font-bold ${scaleHover} hidden md:flex`}>
               <History size={16} /> Recentes
             </button>
           </div>
@@ -438,7 +655,7 @@ export default function App() {
           {filteredPlants.map((plant, idx) => (
             <div 
               key={idx} 
-              className={`bg-white p-3.5 rounded-3xl flex flex-col gap-3 ${scaleHover} shadow-[0_4px_20px_rgba(0,0,0,0.03)] border border-gray-100 relative group`}
+              className={`bg-white dark:bg-gray-800 p-3.5 rounded-3xl flex flex-col gap-3 ${scaleHover} shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-none border border-gray-100 dark:border-gray-700 relative group transition-colors duration-300`}
             >
               <div className="flex items-center gap-4">
                 <img 
@@ -457,17 +674,17 @@ export default function App() {
                     setCurrentScreen('plantDetails');
                   }}
                 >
-                  <h3 className="text-gray-900 font-extrabold text-xl leading-tight mb-1">{plant.name}</h3>
-                  <p className="text-emerald-600 font-semibold italic text-sm mb-2">{plant.scientific}</p>
+                  <h3 className="text-gray-900 dark:text-white font-extrabold text-xl leading-tight mb-1">{plant.name}</h3>
+                  <p className="text-emerald-600 dark:text-emerald-400 font-semibold italic text-sm mb-2">{plant.scientific}</p>
                   <div className="flex gap-2">
-                     <span className="bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded-md font-bold flex items-center gap-1"><Sun size={12}/> {plant.sun}</span>
-                     <span className="bg-blue-50 text-blue-600 text-xs px-2 py-1 rounded-md font-bold flex items-center gap-1"><Droplets size={12}/> {plant.water}</span>
+                     <span className="bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs px-2 py-1 rounded-md font-bold flex items-center gap-1"><Sun size={12}/> {plant.sun}</span>
+                     <span className="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-xs px-2 py-1 rounded-md font-bold flex items-center gap-1"><Droplets size={12}/> {plant.water}</span>
                   </div>
                 </div>
               </div>
 
               {plant.id && isAdmin && (
-                <div className="flex justify-end gap-2 border-t border-gray-100 pt-3 mt-1">
+                <div className="flex justify-end gap-2 border-t border-gray-100 dark:border-gray-700 pt-3 mt-1">
                   <button 
                     onClick={(e) => {
                       e.stopPropagation();
@@ -480,17 +697,18 @@ export default function App() {
                     <Settings size={14} /> Editar
                   </button>
                   <button 
-                    onClick={async (e) => {
+                    onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm(`Deseja realmente excluir ${plant.name}?`)) {
+                      showConfirm('Excluir Planta', `Deseja realmente excluir ${plant.name}?`, async () => {
                         try {
                           await deleteDoc(doc(db, 'plants', plant.id));
                           setPlantsList(prev => prev.filter(p => p.id !== plant.id));
+                          showToast('Planta excluída com sucesso!', 'success');
                         } catch (err) {
                           console.error(err);
-                          alert("Erro ao excluir planta do banco: " + err.message);
+                          showToast("Erro ao excluir planta: " + err.message, 'error');
                         }
-                      }
+                      });
                     }}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 rounded-xl text-red-600 hover:bg-red-100 transition-colors border border-red-100 text-xs font-bold"
                     title="Excluir"
@@ -515,7 +733,126 @@ export default function App() {
     );
   };
 
-  const CameraScreen = () => {
+const SearchScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
+    const [searchQuery, setSearchQuery] = useState('');
+
+    const filteredPlants = plantsList.filter(p => 
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      (p.scientific && p.scientific.toLowerCase().includes(searchQuery.toLowerCase()))
+    );
+
+    const filteredNews = newsList.filter(n => 
+      n.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      n.tag.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    return (
+      <div className="h-full w-full bg-[#f4f6f5] dark:bg-gray-900 flex flex-col relative overflow-hidden transition-colors duration-300">
+        <div className="px-6 pt-12 pb-6 bg-emerald-700/95 dark:bg-emerald-950/95 backdrop-blur-xl z-40 sticky top-0 shadow-sm transition-colors duration-300 rounded-b-3xl">
+          <div className="flex items-center text-white mb-4">
+            <h1 className="font-bold text-2xl">Descobrir</h1>
+          </div>
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" size={20} />
+            <input 
+              type="text" 
+              placeholder="Buscar plantas e notícias..." 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-white dark:bg-gray-800 text-gray-800 dark:text-white rounded-2xl py-3 pl-12 pr-4 outline-none font-medium placeholder-gray-400 border-none shadow-sm focus:ring-2 focus:ring-lime-400 transition-all"
+            />
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 pt-6 pb-32">
+          {searchQuery && filteredPlants.length === 0 && filteredNews.length === 0 && (
+            <div className="text-center mt-10">
+              <div className="w-20 h-20 bg-gray-200 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Search size={32} className="text-gray-400" />
+              </div>
+              <p className="text-gray-500 font-bold">Nenhum resultado encontrado.</p>
+            </div>
+          )}
+
+          {(!searchQuery || filteredPlants.length > 0) && (
+            <div className="mb-8">
+              <h2 className="text-lg font-black text-emerald-900 dark:text-emerald-400 mb-4">
+                {searchQuery ? "Plantas Encontradas" : "Plantas em Destaque"}
+              </h2>
+              <div className="grid grid-cols-2 gap-4">
+                {(searchQuery ? filteredPlants : plantsList.slice(0, 4)).map(plant => (
+                  <div 
+                    key={plant.id} 
+                    onClick={() => { setSelectedPlant(plant); setCurrentScreen('plantDetails'); }}
+                    className={`bg-white dark:bg-gray-800 rounded-3xl p-3 shadow-sm border border-gray-100 dark:border-gray-700 cursor-pointer ${scaleHover}`}
+                  >
+                    <div className="w-full h-24 rounded-2xl overflow-hidden mb-3">
+                      <img src={plant.img} alt={plant.name} className="w-full h-full object-cover" />
+                    </div>
+                    <h3 className="font-bold text-gray-800 dark:text-white text-sm leading-tight">{plant.name}</h3>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(!searchQuery || filteredNews.length > 0) && (
+            <div>
+              <h2 className="text-lg font-black text-emerald-900 dark:text-emerald-400 mb-4">
+                {searchQuery ? "Notícias Relacionadas" : "Notícias Recentes"}
+              </h2>
+              <div className="flex flex-col gap-4">
+                {(searchQuery ? filteredNews : newsList.slice(0, 3)).map(news => (
+                  <div 
+                    key={news.id} 
+                    onClick={() => { setSelectedNews(news); setCurrentScreen('newsDetails'); }}
+                    className={`bg-white dark:bg-gray-800 rounded-3xl p-3 shadow-sm border border-gray-100 dark:border-gray-700 flex items-center gap-3 cursor-pointer ${scaleHover}`}
+                  >
+                    <div className="w-20 h-20 rounded-2xl overflow-hidden shrink-0">
+                      <img src={news.img} alt={news.title} className="w-full h-full object-cover" />
+                    </div>
+                    <div className="flex-1 min-w-0 py-1">
+                      <span className="text-[10px] font-black uppercase text-lime-600 dark:text-lime-400 tracking-wider mb-1 block">{news.tag}</span>
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white leading-snug line-clamp-2">{news.title}</h3>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <BottomNav />
+      </div>
+    );
+  };
+
+const CameraScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
     const handleImageCapture = (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -611,7 +948,22 @@ export default function App() {
     </div>
   )};
 
-  const IdentificationResultScreen = () => (
+const IdentificationResultScreen = () => {
+
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
+return (
     <div className="h-full w-full bg-[#f4f6f5] flex flex-col relative overflow-hidden">
       <div className="absolute top-0 w-full h-64 bg-emerald-700 rounded-b-[3rem]"></div>
       
@@ -685,38 +1037,22 @@ export default function App() {
         </div>
       </div>
     </div>
-  );
+  )};
 
-  const getTimeAgo = (timestamp, fallbackString) => {
-    if (!timestamp) return fallbackString || "Agora mesmo";
+const NewsScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
     
-    let date;
-    if (typeof timestamp.toDate === 'function') {
-      date = timestamp.toDate();
-    } else if (timestamp instanceof Date) {
-      date = timestamp;
-    } else if (timestamp.seconds) {
-      date = new Date(timestamp.seconds * 1000);
-    } else {
-      return fallbackString || "Agora mesmo";
-    }
-    
-    const now = new Date();
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMins / 60);
-    const diffDays = Math.floor(diffHours / 24);
-
-    if (diffMins < 1) return "Agora mesmo";
-    if (diffMins < 60) return `Há ${diffMins} min`;
-    if (diffHours < 24) return `Há ${diffHours} h`;
-    if (diffDays === 1) return "Ontem";
-    if (diffDays < 7) return `Há ${diffDays} dias`;
-    
-    return date.toLocaleDateString('pt-BR');
-  };
-
-  const NewsScreen = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const filteredNews = newsList.filter(news => 
       news.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -724,8 +1060,8 @@ export default function App() {
     );
 
     return (
-    <div className="h-full w-full bg-[#f4f6f5] flex flex-col relative">
-      <div className="px-6 pt-14 pb-6 bg-emerald-700 text-white z-40 sticky top-0 rounded-b-3xl shadow-sm">
+    <div className="h-full w-full bg-[#f4f6f5] dark:bg-gray-900 flex flex-col relative transition-colors duration-300">
+      <div className="px-6 pt-14 pb-6 bg-emerald-700 dark:bg-emerald-950 text-white z-40 sticky top-0 rounded-b-3xl shadow-sm transition-colors duration-300">
         <div className="flex justify-between items-start mb-6">
           <div>
             <h1 className="text-3xl font-black tracking-tight mb-2">Notícias</h1>
@@ -767,19 +1103,19 @@ export default function App() {
                 setSelectedNews(item);
                 setCurrentScreen('newsDetails');
               }}
-              className={`bg-white rounded-3xl p-4 flex flex-col gap-3 ${scaleHover} shadow-[0_4px_15px_rgba(0,0,0,0.03)] border border-gray-100 relative group cursor-pointer`}
+              className={`bg-white dark:bg-gray-800 rounded-3xl p-4 flex flex-col gap-3 ${scaleHover} shadow-[0_4px_15px_rgba(0,0,0,0.03)] dark:shadow-none border border-gray-100 dark:border-gray-700 relative group cursor-pointer transition-colors duration-300`}
             >
               <div className="flex gap-4 items-center">
                 <img src={item.img} alt="Notícia" className="w-28 h-28 object-cover rounded-2xl shrink-0" />
                 <div className="flex flex-col justify-center py-1 flex-1">
-                  <span className="text-emerald-600 text-[10px] font-black uppercase tracking-widest mb-2">{item.tag}</span>
-                  <h3 className="text-gray-900 font-bold text-base leading-snug mb-2">{item.title}</h3>
-                  <span className="text-gray-400 text-xs font-semibold flex items-center gap-1"><History size={12}/> {getTimeAgo(item.updatedAt || item.createdAt, item.time)}</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-widest mb-2">{item.tag}</span>
+                  <h3 className="text-gray-900 dark:text-white font-bold text-base leading-snug mb-2">{item.title}</h3>
+                  <span className="text-gray-400 dark:text-gray-400 text-xs font-semibold flex items-center gap-1"><History size={12}/> {getTimeAgo(item.updatedAt || item.createdAt, item.time)}</span>
                 </div>
               </div>
               
               {item.id && isAdmin && (
-                <div className="flex justify-end gap-2 border-t border-gray-100 pt-3 mt-1" onClick={(e) => e.stopPropagation()}>
+                <div className="flex justify-end gap-2 border-t border-gray-100 dark:border-gray-700 pt-3 mt-1" onClick={(e) => e.stopPropagation()}>
                   <button 
                     onClick={(e) => {
                       e.stopPropagation();
@@ -792,17 +1128,18 @@ export default function App() {
                     <Settings size={14} /> Editar
                   </button>
                   <button 
-                    onClick={async (e) => {
+                    onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm(`Deseja realmente excluir esta notícia?`)) {
+                      showConfirm('Excluir Notícia', `Deseja realmente excluir esta notícia?`, async () => {
                         try {
                           await deleteDoc(doc(db, 'news', item.id));
                           setNewsList(prev => prev.filter(n => n.id !== item.id));
+                          showToast('Notícia excluída com sucesso!', 'success');
                         } catch (err) {
                           console.error(err);
-                          alert("Erro ao excluir notícia: " + err.message);
+                          showToast("Erro ao excluir notícia: " + err.message, 'error');
                         }
-                      }
+                      });
                     }}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 rounded-xl text-red-600 hover:bg-red-100 transition-colors border border-red-100 text-xs font-bold"
                     title="Excluir"
@@ -821,7 +1158,20 @@ export default function App() {
     );
   };
 
-  const AddNewsScreen = () => {
+const AddNewsScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
     const [title, setTitle] = useState(editingNews ? editingNews.title : "");
     const [tag, setTag] = useState(editingNews ? editingNews.tag : "");
     const [file, setFile] = useState(null);
@@ -848,9 +1198,9 @@ export default function App() {
 
     const handleSave = async (e) => {
       e.preventDefault();
-      if (!title || !tag) return alert("Preencha o título e a categoria!");
-      if (blocks.length === 0) return alert("Adicione pelo menos um bloco de conteúdo!");
-      if (!editingNews && !file) return alert("Adicione uma foto para a notícia!");
+      if (!title || !tag) return showToast("Preencha o título e a categoria!", 'error');
+      if (blocks.length === 0) return showToast("Adicione pelo menos um bloco de conteúdo!", 'error');
+      if (!editingNews && !file) return showToast("Adicione uma foto para a notícia!", 'error');
       setIsSaving(true);
       try {
         let url = editingNews ? editingNews.img : "";
@@ -874,10 +1224,11 @@ export default function App() {
         }
         
         setEditingNews(null);
+        showToast(editingNews ? "Notícia atualizada!" : "Notícia criada com sucesso!", 'success');
         setCurrentScreen('news');
       } catch (err) {
         console.error("Erro ao salvar notícia", err);
-        alert("Erro ao salvar notícia: " + err.message);
+        showToast("Erro ao salvar notícia: " + err.message, 'error');
       } finally {
         setIsSaving(false);
       }
@@ -987,17 +1338,30 @@ export default function App() {
     );
   };
 
-  const NewsDetailsScreen = () => {
+const NewsDetailsScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
     if (!selectedNews) return null;
 
     return (
-      <div className="h-full w-full bg-[#f4f6f5] flex flex-col relative overflow-y-auto">
+      <div className="h-full w-full bg-[#f4f6f5] dark:bg-gray-900 flex flex-col relative overflow-y-auto transition-colors duration-300">
         <div className="relative w-full h-[40vh]">
           <img src={selectedNews.img} alt={selectedNews.title} className="w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-gray-900/90 via-gray-900/30 to-transparent"></div>
           
           {/* Header Controls */}
-          <div className="absolute top-14 left-6 right-6 flex justify-between items-center z-10">
+          <div className="absolute top-6 left-6 right-6 flex justify-between items-center z-10">
             <button onClick={() => setCurrentScreen('news')} className={`bg-white/20 backdrop-blur-md p-3 rounded-full text-white shadow-sm border border-white/20 ${scaleHover}`}>
               <ArrowLeft size={24} />
             </button>
@@ -1008,25 +1372,25 @@ export default function App() {
             </div>
           </div>
 
-          {/* Titles Overlay */}
-          <div className="absolute bottom-6 left-6 right-6 z-10">
-            <span className="bg-lime-400 text-emerald-900 text-xs font-black uppercase tracking-widest px-3 py-1.5 rounded-lg mb-3 inline-block">
-              {selectedNews.tag}
-            </span>
-            <h1 className="text-3xl font-black text-white leading-tight mb-2 drop-shadow-md">
-              {selectedNews.title}
-            </h1>
-            <span className="text-emerald-200 text-sm font-semibold flex items-center gap-1 drop-shadow-md">
-              <History size={14}/> {selectedNews.time}
-            </span>
-          </div>
         </div>
 
         {/* Article Body */}
-        <div className="bg-white rounded-t-3xl -mt-6 p-6 flex-1 shadow-[-0_-10px_20px_rgba(0,0,0,0.05)] z-20 pb-10">
-          <div className="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mb-8"></div>
+        <div className="bg-white dark:bg-gray-900 rounded-t-3xl -mt-6 p-6 flex-1 shadow-[-0_-10px_20px_rgba(0,0,0,0.05)] dark:shadow-none z-20 pb-10 transition-colors duration-300">
+          <div className="w-12 h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full mx-auto mb-6"></div>
           
-          <div className="prose prose-emerald max-w-none text-gray-700 font-medium leading-relaxed">
+          <div className="mb-8">
+            <span className="bg-lime-400 text-emerald-900 text-xs font-black uppercase tracking-widest px-3 py-1.5 rounded-lg mb-3 inline-block">
+              {selectedNews.tag}
+            </span>
+            <h1 className="text-3xl font-black text-gray-900 dark:text-white leading-tight mb-3">
+              {selectedNews.title}
+            </h1>
+            <span className="text-emerald-600 dark:text-emerald-400 text-sm font-bold flex items-center gap-1">
+              <History size={14}/> {selectedNews.time}
+            </span>
+          </div>
+          
+          <div className="prose prose-emerald max-w-none text-gray-700 dark:text-gray-300 font-medium leading-relaxed">
             {(() => {
               const blocksToRender = Array.isArray(selectedNews.content) 
                 ? selectedNews.content 
@@ -1034,11 +1398,11 @@ export default function App() {
 
               return blocksToRender.map((block, index) => {
                 if (block.type === 'heading') {
-                  return <h2 key={index} className="text-2xl font-black text-emerald-900 mt-8 mb-4 leading-tight">{block.content}</h2>;
+                  return <h2 key={index} className="text-2xl font-black text-emerald-900 dark:text-emerald-50 mt-8 mb-4 leading-tight">{block.content}</h2>;
                 }
                 if (block.type === 'image') {
                   return (
-                    <div key={index} className="my-6 rounded-2xl overflow-hidden shadow-sm border border-gray-100">
+                    <div key={index} className="my-6 rounded-2xl overflow-hidden shadow-sm border border-gray-100 dark:border-gray-800">
                       <img src={block.url} alt="Seção" className="w-full h-auto object-cover" />
                     </div>
                   );
@@ -1049,13 +1413,17 @@ export default function App() {
             })()}
           </div>
           
-          <div className="mt-12 pt-8 border-t border-gray-100 flex items-center gap-4">
-             <div className="h-12 w-12 rounded-full overflow-hidden border-2 border-emerald-100">
-               <img src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop" alt="Autor" className="w-full h-full object-cover" />
+          <div className="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800 flex items-center gap-4">
+             <div className="h-12 w-12 rounded-full overflow-hidden border-2 border-emerald-100 dark:border-emerald-800">
+               {user?.photoURL ? (
+                 <img src={user.photoURL} alt="Autor" className="w-full h-full object-cover" />
+               ) : (
+                 <div className="w-full h-full bg-emerald-100 flex items-center justify-center text-xl">🌵</div>
+               )}
              </div>
              <div>
-               <p className="text-emerald-900 font-bold text-sm">Escrito por</p>
-               <p className="text-emerald-600 font-semibold text-base">{user?.displayName || 'Redação FloraApp'}</p>
+               <p className="text-emerald-900 dark:text-emerald-500 font-bold text-sm">Escrito por</p>
+               <p className="text-emerald-600 dark:text-emerald-300 font-semibold text-base">{user?.displayName || 'Redação FloraApp'}</p>
              </div>
           </div>
         </div>
@@ -1063,7 +1431,20 @@ export default function App() {
     );
   };
 
-  const AddPlantScreen = () => {
+const AddPlantScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
     const [name, setName] = useState(editingPlant ? editingPlant.name : "");
     const [scientific, setScientific] = useState(editingPlant ? editingPlant.scientific : "");
     const [description, setDescription] = useState(editingPlant ? editingPlant.description : "");
@@ -1085,8 +1466,8 @@ export default function App() {
 
     const handleSave = async (e) => {
       e.preventDefault();
-      if (!name || !description) return alert("Preencha o nome e a descrição!");
-      if (!editingPlant && !file) return alert("Adicione uma foto da planta!");
+      if (!name || !description) return showToast("Preencha o nome e a descrição!", 'error');
+      if (!editingPlant && !file) return showToast("Adicione uma foto da planta!", 'error');
       setIsSaving(true);
       try {
         let url = editingPlant ? editingPlant.img : "";
@@ -1115,10 +1496,11 @@ export default function App() {
         }
         
         setEditingPlant(null);
+        showToast(editingPlant ? 'Planta atualizada!' : 'Planta adicionada com sucesso!', 'success');
         setCurrentScreen('home');
       } catch (err) {
         console.error("Erro ao salvar planta no catálogo", err);
-        alert("Erro ao salvar planta: " + err.message);
+        showToast("Erro ao salvar planta: " + err.message, 'error');
       } finally {
         console.log("Finalizando processo de salvamento.");
         setIsSaving(false);
@@ -1192,7 +1574,178 @@ export default function App() {
     );
   };
 
-  const ProfileScreen = () => (
+const SettingsScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
+    const [displayName, setDisplayName] = useState(user?.displayName || '');
+    const [photoFile, setPhotoFile] = useState(null);
+    const [photoPreview, setPhotoPreview] = useState(user?.photoURL || '');
+    const [isSaving, setIsSaving] = useState(false);
+    const [notifications, setNotifications] = useState(true);
+
+    const handleFile = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        setPhotoFile(file);
+        const reader = new FileReader();
+        reader.onload = (ev) => setPhotoPreview(ev.target.result);
+        reader.readAsDataURL(file);
+      }
+    };
+
+    const handleSave = async (e) => {
+      e.preventDefault();
+      setIsSaving(true);
+      try {
+        let url = user?.photoURL;
+        if (photoFile) {
+          const fileRef = ref(storage, `users/${user.uid}/profile_${Date.now()}`);
+          await uploadBytes(fileRef, photoFile);
+          url = await getDownloadURL(fileRef);
+        }
+        
+        await updateProfile(auth.currentUser, {
+          displayName: displayName,
+          photoURL: url
+        });
+        
+        // Atualiza a interface
+        setUser({ ...user, displayName, photoURL: url });
+        showToast("Configurações salvas com sucesso!", 'success');
+        setCurrentScreen('profile');
+      } catch (err) {
+        console.error(err);
+        showToast("Erro ao salvar: " + err.message, 'error');
+      } finally {
+        setIsSaving(false);
+      }
+    };
+
+    return (
+      <div className="h-full w-full bg-[#f4f6f5] dark:bg-gray-900 flex flex-col relative overflow-hidden transition-colors duration-300">
+        <div className="px-6 pt-12 pb-4 bg-emerald-700/95 dark:bg-emerald-950/95 backdrop-blur-xl z-40 sticky top-0 shadow-sm flex items-center text-white transition-colors duration-300">
+          <button onClick={() => setCurrentScreen('profile')} className={`p-2 -ml-2 rounded-full ${scaleHover}`}>
+            <ArrowLeft size={28} />
+          </button>
+          <h1 className="font-bold text-xl ml-2">Configurações</h1>
+        </div>
+        
+        <div className="flex-1 overflow-y-auto px-6 py-8 pb-32">
+          <form onSubmit={handleSave} className="space-y-8">
+            <div className="flex flex-col items-center">
+              <label className="relative cursor-pointer group">
+                <input type="file" accept="image/*" className="hidden" onChange={handleFile} />
+                <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-white shadow-lg bg-emerald-100 flex items-center justify-center text-5xl">
+                  {photoPreview ? (
+                    <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <span>🌵</span>
+                  )}
+                </div>
+                <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Camera size={32} className="text-white" />
+                </div>
+                <div className="absolute bottom-0 right-0 bg-emerald-600 p-2.5 rounded-full border-2 border-white shadow-sm">
+                  <Camera size={18} className="text-white"/>
+                </div>
+              </label>
+              <p className="text-emerald-700 font-bold mt-3 text-sm">Tocar para alterar foto</p>
+            </div>
+
+            <div className="bg-white dark:bg-gray-800 p-5 rounded-[2rem] shadow-sm dark:shadow-none border border-emerald-100 dark:border-gray-700 space-y-5 transition-colors duration-300">
+              <h2 className="text-emerald-800 dark:text-emerald-400 font-black text-lg">Perfil</h2>
+              
+              <div>
+                <label className="block text-emerald-800 dark:text-emerald-500 font-bold mb-2 text-sm ml-1">Nome de Exibição</label>
+                <input 
+                  type="text" 
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full bg-emerald-50 dark:bg-gray-700 text-emerald-900 dark:text-white px-4 py-3 rounded-2xl outline-none focus:ring-2 focus:ring-lime-400 border border-emerald-100 dark:border-gray-600 transition-colors"
+                  placeholder="Como você quer ser chamado?"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-emerald-800 dark:text-emerald-500 font-bold mb-2 text-sm ml-1">E-mail</label>
+                <input 
+                  type="email" 
+                  value={user?.email || ''}
+                  disabled
+                  className="w-full bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 px-4 py-3 rounded-2xl outline-none border border-gray-200 dark:border-gray-800 opacity-70 transition-colors"
+                />
+                <p className="text-xs text-emerald-600 dark:text-emerald-500 mt-2 ml-1">O e-mail não pode ser alterado por aqui.</p>
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-gray-800 p-5 rounded-[2rem] shadow-sm dark:shadow-none border border-emerald-100 dark:border-gray-700 space-y-6 transition-colors duration-300">
+              <h2 className="text-emerald-800 dark:text-emerald-400 font-black text-lg">Preferências</h2>
+              
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-gray-800 dark:text-white">Notificações</h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">Avisos de novas matérias</p>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => setNotifications(!notifications)}
+                  className={`w-12 h-6 rounded-full p-1 transition-colors ${notifications ? 'bg-lime-400 dark:bg-lime-500' : 'bg-gray-300 dark:bg-gray-600'}`}
+                >
+                  <div className={`w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform ${notifications ? 'translate-x-6' : 'translate-x-0'}`}></div>
+                </button>
+              </div>
+              
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-gray-800 dark:text-white">Modo Escuro</h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">Tema noturno do app</p>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => setDarkMode(!darkMode)}
+                  className={`w-12 h-6 rounded-full p-1 transition-colors ${darkMode ? 'bg-emerald-600' : 'bg-gray-300'}`}
+                >
+                  <div className={`w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform ${darkMode ? 'translate-x-6' : 'translate-x-0'}`}></div>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" disabled={isSaving} className={`w-full bg-lime-400 text-emerald-950 font-black py-4 rounded-2xl shadow-[0_10px_20px_rgba(163,230,53,0.2)] text-lg tracking-wide ${scaleHover} disabled:opacity-50`}>
+              {isSaving ? "Salvando..." : "Salvar Configurações"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
+const ProfileScreen = () => {
+
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
+return (
     <div className="h-full w-full bg-emerald-800 flex flex-col relative">
       <div className="absolute inset-0 bg-gradient-to-b from-emerald-700 to-emerald-950 z-0"></div>
       
@@ -1237,13 +1790,13 @@ export default function App() {
                   for (const p of defaultPlants) {
                     await addDoc(collection(db, 'plants'), { ...p, createdAt: serverTimestamp(), createdBy: user?.uid || 'anon' });
                   }
-                  alert("Os modelos foram copiados para o seu banco de dados oficial! Eles já podem ser editados e excluídos.");
+                  showToast("Modelos copiados com sucesso!", 'success');
                   // Atualizar local
                   const snap = await getDocs(collection(db, 'plants'));
                   setPlantsList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
                } catch (e) {
                   console.error(e);
-                  alert("Erro ao importar modelos.");
+                  showToast("Erro ao importar modelos.", 'error');
                }
             }}
             className={`w-full bg-lime-400 text-emerald-900 font-black py-4 px-6 rounded-3xl flex items-center justify-center gap-3 shadow-xl ${scaleHover}`}
@@ -1251,7 +1804,9 @@ export default function App() {
             <CheckCircle2 size={22} /> IMPORTAR MODELOS
           </button>
 
-          <button className={`w-full bg-white/10 backdrop-blur-md text-white border border-white/20 font-bold py-5 px-6 rounded-3xl flex items-center justify-between shadow-sm ${scaleHover}`}>
+          <button 
+            onClick={() => setCurrentScreen('settings')}
+            className={`w-full bg-white/10 backdrop-blur-md text-white border border-white/20 font-bold py-5 px-6 rounded-3xl flex items-center justify-between shadow-sm ${scaleHover}`}>
             <span className="flex items-center gap-4 text-lg"><Settings size={24} className="text-lime-300" /> Configurações</span>
             <ChevronLeft size={20} className="rotate-180 text-white/50" />
           </button>
@@ -1263,63 +1818,77 @@ export default function App() {
       </div>
       <BottomNav />
     </div>
-  );
+  )};
 
-  const PlantDetailsScreen = () => {
+const PlantDetailsScreen = () => {
+    // eslint-disable no-unused-vars
+    const { 
+      currentScreen, setCurrentScreen, selectedPlant, setSelectedPlant, 
+      isIdentifying, setIsIdentifying, identifiedResult, setIdentifiedResult, 
+      previewImage, setPreviewImage, imageFile, setImageFile, 
+      editingPlant, setEditingPlant, editingNews, setEditingNews, 
+      selectedNews, setSelectedNews, darkMode, setDarkMode, 
+      toast, setToast, dialog, setDialog, showToast, showConfirm, 
+      plantsList, setPlantsList, newsList, setNewsList, 
+      user, setUser, isAdmin, setIsAdmin, handleLogout, scaleHover 
+    } = useContext(AppContext);
+    // eslint-enable no-unused-vars
+    
     if (!selectedPlant) return null;
 
     return (
-      <div className="h-full w-full bg-[#f4f6f5] flex flex-col relative overflow-hidden">
+      <div className="h-full w-full bg-[#f4f6f5] dark:bg-gray-900 flex flex-col relative overflow-hidden transition-colors duration-300">
         <div className="relative h-2/5 w-full shrink-0">
           <img src={selectedPlant.img} alt={selectedPlant.name} className="w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/60"></div>
           
           <button 
             onClick={() => setCurrentScreen('home')} 
-            className={`absolute top-12 left-6 bg-white/20 backdrop-blur-xl p-3 rounded-full text-white border border-white/30 ${scaleHover}`}
+            className={`absolute top-6 left-6 bg-white/20 backdrop-blur-xl p-3 rounded-full text-white border border-white/30 ${scaleHover}`}
           >
             <ArrowLeft size={24} />
           </button>
         </div>
 
-        <div className="flex-1 bg-[#f4f6f5] relative -mt-10 rounded-t-[3rem] shadow-[0_-20px_40px_rgba(0,0,0,0.15)] flex flex-col overflow-hidden">
+        <div className="flex-1 bg-[#f4f6f5] dark:bg-gray-900 relative -mt-10 rounded-t-[3rem] shadow-[0_-20px_40px_rgba(0,0,0,0.15)] flex flex-col overflow-hidden transition-colors duration-300">
           <div className="flex-1 overflow-y-auto px-8 pt-8 pb-32">
-            <div className="flex justify-between items-start mb-6">
+            <div className="flex flex-col gap-4 mb-6">
               <div>
-                <h1 className="text-4xl font-black text-gray-900 leading-none mb-2 tracking-tight">{selectedPlant.name}</h1>
-                <p className="text-emerald-600 font-bold italic text-lg">{selectedPlant.scientific}</p>
+                <h1 className="text-4xl font-black text-gray-900 dark:text-white leading-none mb-2 tracking-tight">{selectedPlant.name}</h1>
+                <p className="text-emerald-600 dark:text-emerald-400 font-bold italic text-lg">{selectedPlant.scientific}</p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {selectedPlant.id && (
-                  <div className="flex gap-2 items-center">
+                  <>
                     <button 
                       onClick={() => { setEditingPlant(selectedPlant); setCurrentScreen('addPlant'); }}
-                      className={`bg-blue-100 px-4 py-2 rounded-xl text-blue-700 shadow-sm border border-blue-200 font-bold text-sm ${scaleHover}`}
+                      className={`bg-blue-100 px-4 py-2 rounded-xl text-blue-700 shadow-sm border border-blue-200 font-bold text-sm flex items-center gap-2 ${scaleHover}`}
                     >
-                      Editar
+                      <Settings size={16} /> Editar
                     </button>
                     <button 
-                      onClick={async () => {
-                        if (window.confirm("Deseja realmente excluir esta planta?")) {
+                      onClick={() => {
+                        showConfirm('Excluir Planta', "Deseja realmente excluir esta planta?", async () => {
                           try {
                             await deleteDoc(doc(db, 'plants', selectedPlant.id));
                             setPlantsList(prev => prev.filter(p => p.id !== selectedPlant.id));
+                            showToast('Planta excluída!', 'success');
                             setCurrentScreen('home');
                           } catch (e) {
                             console.error(e);
-                            alert("Erro ao excluir.");
+                            showToast("Erro ao excluir.", 'error');
                           }
-                        }
+                        });
                       }}
-                      className={`bg-red-100 px-4 py-2 rounded-xl text-red-700 shadow-sm border border-red-200 font-bold text-sm ${scaleHover}`}
+                      className={`bg-red-100 px-4 py-2 rounded-xl text-red-700 shadow-sm border border-red-200 font-bold text-sm flex items-center gap-2 ${scaleHover}`}
                     >
-                      Excluir
+                      <X size={16} /> Excluir
                     </button>
-                  </div>
+                  </>
                 )}
                 {!selectedPlant.id && (
                   <button 
-                    onClick={() => alert("Atualize a página (F5) para que o banco de dados sincronize esta planta e libere a edição!")}
+                    onClick={() => showToast("Atualize a página (F5) para sincronizar esta planta e liberar a edição!", 'info')}
                     className={`bg-lime-100 px-4 py-2 rounded-xl text-emerald-700 shadow-sm border border-lime-200 font-bold text-xs ${scaleHover}`}
                   >
                     Sincronizando...
@@ -1328,32 +1897,32 @@ export default function App() {
               </div>
             </div>
 
-            <h3 className="text-xl font-black text-gray-900 mb-3 flex items-center gap-2">
+            <h3 className="text-xl font-black text-gray-900 dark:text-emerald-50 mb-3 flex items-center gap-2">
                Sobre a planta
             </h3>
-            <p className="text-gray-600 text-lg leading-relaxed mb-8 font-medium">
+            <p className="text-gray-600 dark:text-gray-300 text-lg leading-relaxed mb-8 font-medium">
               {selectedPlant.description}
             </p>
 
-            <h3 className="text-xl font-black text-gray-900 mb-4">Condições Ideais</h3>
+            <h3 className="text-xl font-black text-gray-900 dark:text-emerald-50 mb-4">Condições Ideais</h3>
             
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-white p-5 rounded-3xl flex flex-col gap-3 border border-gray-100 shadow-[0_4px_15px_rgba(0,0,0,0.03)]">
-                <div className="w-12 h-12 bg-blue-50 rounded-full flex items-center justify-center">
-                   <Droplets className="text-blue-500" size={24} />
+              <div className="bg-white dark:bg-gray-800 p-5 rounded-3xl flex flex-col gap-3 border border-gray-100 dark:border-gray-700 shadow-[0_4px_15px_rgba(0,0,0,0.03)] dark:shadow-none transition-colors duration-300">
+                <div className="w-12 h-12 bg-blue-50 dark:bg-blue-900/40 rounded-full flex items-center justify-center">
+                   <Droplets className="text-blue-500 dark:text-blue-300" size={24} />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Água</p>
-                  <p className="font-black text-gray-800 text-lg">{selectedPlant.water}</p>
+                  <p className="text-xs font-bold text-gray-400 dark:text-gray-400 uppercase tracking-widest mb-1">Água</p>
+                  <p className="font-black text-gray-800 dark:text-white text-lg">{selectedPlant.water}</p>
                 </div>
               </div>
-              <div className="bg-white p-5 rounded-3xl flex flex-col gap-3 border border-gray-100 shadow-[0_4px_15px_rgba(0,0,0,0.03)]">
-                <div className="w-12 h-12 bg-orange-50 rounded-full flex items-center justify-center">
-                   <Sun className="text-orange-500" size={24} />
+              <div className="bg-white dark:bg-gray-800 p-5 rounded-3xl flex flex-col gap-3 border border-gray-100 dark:border-gray-700 shadow-[0_4px_15px_rgba(0,0,0,0.03)] dark:shadow-none transition-colors duration-300">
+                <div className="w-12 h-12 bg-orange-50 dark:bg-orange-900/40 rounded-full flex items-center justify-center">
+                   <Sun className="text-orange-500 dark:text-orange-300" size={24} />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Luz Solar</p>
-                  <p className="font-black text-gray-800 text-lg">{selectedPlant.sun}</p>
+                  <p className="text-xs font-bold text-gray-400 dark:text-gray-400 uppercase tracking-widest mb-1">Luz Solar</p>
+                  <p className="font-black text-gray-800 dark:text-white text-lg">{selectedPlant.sun}</p>
                 </div>
               </div>
             </div>
@@ -1363,25 +1932,3 @@ export default function App() {
       </div>
     );
   };
-
-  return (
-    <div className="bg-gray-200/50 min-h-screen flex items-center justify-center font-sans">
-      <div className="w-full h-[100dvh] md:max-w-[400px] md:h-[850px] bg-white relative md:rounded-[3rem] md:border-[12px] md:border-gray-900 overflow-hidden md:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] flex flex-col">
-        <div className="hidden md:block absolute top-0 left-1/2 -translate-x-1/2 w-32 h-7 bg-gray-900 rounded-b-3xl z-[60]"></div>
-        
-        <div className="flex-1 overflow-hidden relative">
-          {currentScreen === 'login' && <LoginScreen />}
-          {currentScreen === 'home' && <HomeScreen />}
-          {currentScreen === 'camera' && <CameraScreen />}
-          {currentScreen === 'news' && <NewsScreen />}
-          {currentScreen === 'profile' && <ProfileScreen />}
-          {currentScreen === 'addNews' && <AddNewsScreen />}
-          {currentScreen === 'newsDetails' && <NewsDetailsScreen />}
-          {currentScreen === 'plantDetails' && <PlantDetailsScreen />}
-          {currentScreen === 'identificationResult' && <IdentificationResultScreen />}
-        </div>
-      </div>
-      {currentScreen === 'addPlant' && <AddPlantScreen />}
-    </div>
-  );
-}
