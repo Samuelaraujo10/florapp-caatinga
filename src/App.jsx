@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-vars */
-import { useState, useEffect, createContext, useContext } from 'react';
+import { useState, useEffect, createContext, useContext, useRef } from 'react';
 import { 
   Search, Image as ImageIcon, History, Home, Plus, Newspaper, 
   ArrowLeft, Camera, Globe, ChevronLeft, Settings, 
@@ -318,7 +318,7 @@ export default function App() {
     <AppContext.Provider value={contextValue}>
       <div className={darkMode ? 'dark' : ''}>
 
-      <div className="bg-gray-200/50 dark:bg-gray-950 min-h-screen flex items-center justify-center font-sans">
+      <div className="bg-emerald-700 md:bg-gray-200/50 dark:bg-gray-950 min-h-[100dvh] flex md:items-center justify-center font-sans">
         <div className="w-full h-[100dvh] md:max-w-[400px] md:h-[850px] bg-white dark:bg-emerald-950 relative md:rounded-[3rem] md:border-[12px] md:border-gray-900 overflow-hidden md:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] flex flex-col">
         <div className="hidden md:block absolute top-0 left-1/2 -translate-x-1/2 w-32 h-7 bg-gray-900 rounded-b-3xl z-[60]"></div>
         
@@ -336,13 +336,13 @@ export default function App() {
           {currentScreen === 'identificationResult' && <IdentificationResultScreen />}
           
           {/* TOAST OVERLAY */}
-          <div className={`absolute top-10 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 ${toast.visible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4 pointer-events-none'}`}>
-            <div className={`px-4 py-2.5 rounded-full shadow-lg font-bold text-sm flex items-center gap-2 ${
-              toast.type === 'error' ? 'bg-red-500 text-white' : 
-              toast.type === 'success' ? 'bg-lime-400 text-emerald-950' : 
-              'bg-emerald-800 text-white'
+          <div className={`absolute top-10 left-1/2 -translate-x-1/2 z-[100] transition-all duration-400 ${toast.visible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 -translate-y-8 scale-95 pointer-events-none'}`}>
+            <div className={`px-5 py-3 rounded-full shadow-2xl font-semibold text-[15px] flex items-center gap-3 backdrop-blur-xl border ${
+              toast.type === 'error' ? 'bg-red-500/90 text-white border-red-500/50' : 
+              toast.type === 'success' ? 'bg-black/80 dark:bg-white/90 text-white dark:text-black border-white/10' : 
+              'bg-black/80 dark:bg-white/90 text-white dark:text-black border-white/10'
             }`}>
-              {toast.type === 'error' ? <X size={16} /> : <CheckCircle2 size={16} />}
+              {toast.type === 'error' ? <X size={18} /> : <CheckCircle2 size={18} className={toast.type === 'success' ? "text-lime-400" : ""} />}
               {toast.message}
             </div>
           </div>
@@ -350,13 +350,15 @@ export default function App() {
           {/* CONFIRM DIALOG OVERLAY */}
           {dialog.visible && (
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-6 animate-in fade-in duration-200">
-              <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-gray-100 dark:border-gray-700 animate-in zoom-in-95 duration-200">
-                <h3 className="text-xl font-black text-emerald-900 dark:text-emerald-400 mb-2">{dialog.title}</h3>
-                <p className="text-gray-600 dark:text-gray-300 font-medium mb-8">{dialog.message}</p>
-                <div className="flex gap-3">
+              <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl w-full max-w-[270px] rounded-3xl shadow-2xl border border-white/20 dark:border-gray-700/50 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+                <div className="p-5 pt-6 text-center">
+                  <h3 className="text-[17px] font-semibold text-black dark:text-white mb-1 leading-tight">{dialog.title}</h3>
+                  <p className="text-[13px] text-gray-600 dark:text-gray-300 font-medium leading-tight">{dialog.message}</p>
+                </div>
+                <div className="flex border-t border-gray-200 dark:border-gray-700">
                   <button 
                     onClick={() => setDialog({ ...dialog, visible: false })}
-                    className="flex-1 py-3 rounded-2xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-white font-bold text-sm hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                    className="flex-1 py-3 text-[17px] text-blue-500 font-normal hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors border-r border-gray-200 dark:border-gray-700 active:bg-gray-200 dark:active:bg-gray-700"
                   >
                     Cancelar
                   </button>
@@ -365,7 +367,7 @@ export default function App() {
                       setDialog({ ...dialog, visible: false });
                       if (dialog.onConfirm) dialog.onConfirm();
                     }}
-                    className="flex-1 py-3 rounded-2xl bg-red-500 text-white font-bold text-sm hover:bg-red-600 shadow-[0_4px_15px_rgba(239,68,68,0.3)] transition-all"
+                    className="flex-1 py-3 text-[17px] text-red-500 font-semibold hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors active:bg-gray-200 dark:active:bg-gray-700"
                   >
                     Excluir
                   </button>
@@ -493,17 +495,17 @@ const LoginScreen = () => {
     };
 
     return (
-    <div className="h-full w-full bg-emerald-700 relative overflow-hidden flex flex-col items-center justify-between py-12 px-8">
+    <div className="h-full w-full bg-emerald-700 relative overflow-y-auto overflow-x-hidden flex flex-col items-center justify-between py-8 px-6 md:py-12 md:px-8">
       {/* Decorative Blobs */}
       <div className="absolute top-[-10%] right-[-10%] w-64 h-64 bg-emerald-500 rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-blob"></div>
       <div className="absolute bottom-[-10%] left-[-10%] w-64 h-64 bg-emerald-900 rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-blob animation-delay-2000"></div>
       
-      <div className="flex-1 flex flex-col items-center justify-center w-full relative z-10">
-        <img src="/logo.png" alt="FlorApp Caatinga Logo" className="w-40 h-40 object-cover rounded-[2.5rem] shadow-2xl mb-10" />
+      <div className="flex-1 flex flex-col items-center justify-center w-full relative z-10 py-6">
+        <img src="/logo.png" alt="FlorApp Caatinga Logo" className="w-24 h-24 md:w-32 md:h-32 object-cover rounded-[2rem] shadow-2xl mb-6 md:mb-10" />
 
-        <div className="text-center mb-12 w-full">
-          <h1 className="text-emerald-50 text-4xl font-light mb-1">Bem-vindo ao</h1>
-          <h1 className="text-white text-5xl font-black tracking-widest drop-shadow-lg">FLORAPP</h1>
+        <div className="text-center mb-8 md:mb-12 w-full">
+          <h1 className="text-emerald-50 text-3xl md:text-4xl font-light mb-1">Bem-vindo ao</h1>
+          <h1 className="text-white text-4xl md:text-5xl font-black tracking-widest drop-shadow-lg">FLORAPP</h1>
         </div>
 
         <form onSubmit={handleEmailAuth} className="w-full space-y-4 mb-6 relative z-10">
@@ -853,11 +855,37 @@ const CameraScreen = () => {
     } = useContext(AppContext);
     // eslint-enable no-unused-vars
     
-    const handleImageCapture = (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+    const videoRef = useRef(null);
+    const [stream, setStream] = useState(null);
 
-      setImageFile(file); // Guardar o arquivo para upload futuro
+    useEffect(() => {
+      let activeStream;
+      const startCamera = async () => {
+        try {
+          activeStream = await navigator.mediaDevices.getUserMedia({ 
+            video: { facingMode: "environment" } 
+          });
+          setStream(activeStream);
+          if (videoRef.current) {
+            videoRef.current.srcObject = activeStream;
+          }
+        } catch (err) {
+          console.error("Erro ao acessar a câmera: ", err);
+          showToast("Não foi possível acessar a câmera", "error");
+        }
+      };
+
+      startCamera();
+
+      return () => {
+        if (activeStream) {
+          activeStream.getTracks().forEach(track => track.stop());
+        }
+      };
+    }, []);
+
+    const processImageFile = async (file) => {
+      setImageFile(file);
 
       const readerPreview = new FileReader();
       readerPreview.onload = (e) => setPreviewImage(e.target.result);
@@ -865,28 +893,59 @@ const CameraScreen = () => {
 
       setIsIdentifying(true);
       
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        const base64Str = event.target.result.split(',')[1];
-        try {
-          const identificarPlanta = httpsCallable(functions, 'identificarPlanta');
-          const result = await identificarPlanta({ imagem: base64Str });
-          
-          if (result.data.sucesso && result.data.resultados.length > 0) {
-            setIdentifiedResult(result.data.resultados[0]);
-          } else {
-            setIdentifiedResult({ nome: "Planta não identificada", certeza: 0 });
-          }
-          setCurrentScreen('identificationResult');
-        } catch (error) {
-          console.error("Erro ao chamar Cloud Function:", error);
-          setIdentifiedResult({ nome: "Erro na identificação", certeza: 0 });
-          setCurrentScreen('identificationResult');
-        } finally {
-          setIsIdentifying(false);
+      try {
+        const API_KEY = '2b10bTdzZMhYT4354VGyct9tLe'; 
+        
+        const formData = new FormData();
+        formData.append('images', file);
+        formData.append('organs', 'auto');
+
+        const response = await fetch(`https://my-api.plantnet.org/v2/identify/all?api-key=${API_KEY}`, {
+          method: 'POST',
+          body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.results && data.results.length > 0) {
+          const bestMatch = data.results[0];
+          setIdentifiedResult({ 
+            nome: bestMatch.species.commonNames[0] || bestMatch.species.scientificNameWithoutAuthor, 
+            certeza: Math.round(bestMatch.score * 100),
+            scientific: bestMatch.species.scientificNameWithoutAuthor
+          });
+        } else {
+          setIdentifiedResult({ nome: "Planta não identificada", certeza: 0 });
         }
-      };
-      reader.readAsDataURL(file);
+
+        setCurrentScreen('identificationResult');
+      } catch (error) {
+        console.error("Erro ao chamar API:", error);
+        setIdentifiedResult({ nome: "Erro na identificação", certeza: 0 });
+        setCurrentScreen('identificationResult');
+      } finally {
+        setIsIdentifying(false);
+      }
+    };
+
+    const capturePhoto = () => {
+      if (!videoRef.current) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const file = new File([blob], "camera-capture.jpg", { type: "image/jpeg" });
+        processImageFile(file);
+      }, 'image/jpeg', 0.8);
+    };
+
+    const handleGalleryUpload = (e) => {
+      const file = e.target.files[0];
+      if (file) processImageFile(file);
     };
 
     return (
@@ -905,37 +964,45 @@ const CameraScreen = () => {
         </div>
       </div>
 
-      {/* Camera Viewport (Simulado) */}
-      <div className="flex-1 relative z-0 flex items-center justify-center overflow-hidden">
-         <img src="https://images.unsplash.com/photo-1622396481328-9b1b78cdd9fd?w=800&h=1200&fit=crop" alt="Camera View" className="absolute inset-0 w-full h-full object-cover opacity-60" />
+      {/* Camera Viewport */}
+      <div className="flex-1 relative z-0 flex items-center justify-center overflow-hidden bg-gray-900">
+         <video 
+           ref={videoRef} 
+           autoPlay 
+           playsInline 
+           muted 
+           className="absolute inset-0 w-full h-full object-cover"
+         />
          
          {/* Focus Frame */}
-         <div className="w-64 h-64 border-2 border-lime-400/80 rounded-3xl relative z-10 shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] flex items-center justify-center">
+         <div className="w-64 h-64 border-2 border-lime-400/80 rounded-3xl relative z-10 shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] flex items-center justify-center pointer-events-none">
             <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-lime-400 rounded-tl-3xl"></div>
             <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-lime-400 rounded-tr-3xl"></div>
             <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-lime-400 rounded-bl-3xl"></div>
             <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-lime-400 rounded-br-3xl"></div>
-            <p className="text-white/80 font-bold bg-black/40 px-4 py-2 rounded-full backdrop-blur-md text-sm">Alinhe a folha</p>
+            <p className="text-white/80 font-bold bg-black/40 px-4 py-2 rounded-full backdrop-blur-md text-sm">Alinhe a planta</p>
          </div>
       </div>
 
       {/* Bottom Controls */}
       <div className="bg-black/80 backdrop-blur-2xl pt-6 pb-12 px-8 z-10 rounded-t-[3rem] border-t border-white/10">
         <div className="flex items-center justify-between">
-          <button className={`p-4 rounded-full bg-white/10 ${scaleHover}`}>
+          <label className={`p-4 rounded-full bg-white/10 ${scaleHover} cursor-pointer`}>
+             <input type="file" accept="image/*" className="hidden" onChange={handleGalleryUpload} disabled={isIdentifying} />
              <ImageIcon size={28} className="text-white" />
-          </button>
+          </label>
           
-          <label 
-            className={`w-24 h-24 rounded-full border-4 border-lime-400 flex items-center justify-center ${!isIdentifying && scaleHover} relative cursor-pointer`}
+          <button 
+            onClick={capturePhoto}
+            disabled={isIdentifying || !stream}
+            className={`w-24 h-24 rounded-full border-4 border-lime-400 flex items-center justify-center ${!isIdentifying && stream && scaleHover} relative`}
           >
-             <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleImageCapture} disabled={isIdentifying} />
              {isIdentifying ? (
                <div className="absolute inset-0 rounded-full border-4 border-t-transparent border-lime-400 animate-spin"></div>
              ) : (
                <div className="w-20 h-20 bg-white rounded-full shadow-[0_0_20px_rgba(255,255,255,0.5)]"></div>
              )}
-          </label>
+          </button>
           
           <button className={`p-4 rounded-full bg-white/10 ${scaleHover}`}>
              <History size={28} className="text-white" />
